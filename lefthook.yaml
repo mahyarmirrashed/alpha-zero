@@ -6,3 +6,6 @@ pre-commit:
     ruff-imports:
       glob: "*.py"
       run: ruff check {staged_files}
+    basedpyright:
+      glob: "*.py"
+      run: basedpyright {staged_files}
