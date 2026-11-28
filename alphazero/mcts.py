@@ -1,0 +1,148 @@
+import math
+from collections.abc import Callable
+from typing import final
+
+import numpy as np
+import numpy.typing as npt
+import torch
+from torch.nn import functional as F
+
+from alphazero.games.base import State
+from alphazero.model import Model
+
+# Maps a state to (action probabilities, value).
+Evaluator = Callable[[State], tuple[npt.NDArray[np.float32], float]]
+
+
+@final
+class _Node:
+    """Statistics are per action, from the viewpoint of the player to move."""
+
+    def __init__(
+        self,
+        state: State,
+        priors: npt.NDArray[np.float64],
+        legal_action_mask: npt.NDArray[np.bool_],
+    ):
+        self.state = state
+        self.priors = priors
+        self.legal_action_mask = legal_action_mask
+        self.visit_counts: npt.NDArray[np.float64] = np.zeros(len(priors))
+        self.total_values: npt.NDArray[np.float64] = np.zeros(len(priors))
+
+
+def model_evaluator(model: Model) -> Evaluator:
+    def evaluate(state: State) -> tuple[npt.NDArray[np.float32], float]:
+        observation = torch.tensor(state.observation()[np.newaxis])  # pyright: ignore[reportPrivateImportUsage]
+
+        was_training = model.training
+        _ = model.eval()
+        with torch.no_grad():
+            logits: torch.Tensor
+            value: torch.Tensor
+            logits, value = model(observation)  # pyright: ignore[reportAny]
+        _ = model.train(was_training)
+
+        probabilities: npt.NDArray[np.float32] = F.softmax(logits[0], dim=0).numpy()
+        expected_outcome: float = value.item()
+        return probabilities, expected_outcome
+
+    return evaluate
+
+
+def search(
+    root_state: State,
+    evaluator: Evaluator,
+    simulations: int,
+    *,
+    c_puct: float = 2.0,
+    noise_epsilon: float = 0.25,
+    noise_alpha: float = 1.0,
+    rng: np.random.Generator | None = None,
+) -> npt.NDArray[np.float64]:
+    """Returns the root visit count of each action."""
+    if root_state.is_terminal():
+        raise ValueError("root state is terminal")
+    rng = rng or np.random.default_rng()
+
+    root, _ = _expand(root_state, evaluator)
+    legal_actions = np.flatnonzero(root.legal_action_mask)
+    noise = rng.dirichlet([noise_alpha] * len(legal_actions))
+    root.priors[legal_actions] *= 1 - noise_epsilon
+    root.priors[legal_actions] += noise_epsilon * noise
+    nodes = {root_state.key(): root}
+
+    for _ in range(simulations):
+        node = root
+        path: list[tuple[_Node, int]] = []
+
+        while True:
+            action = _select_action(node, c_puct)
+            path.append((node, action))
+
+            state = node.state.play(action)
+            if state.is_terminal():
+                value = state.outcome()
+                break
+
+            child = nodes.get(state.key())
+            if child is None:
+                child, value = _expand(state, evaluator)
+                nodes[state.key()] = child
+                break
+
+            node = child
+
+        for parent, action in reversed(path):
+            value = -value  # the other player moved at the child
+            parent.visit_counts[action] += 1
+            parent.total_values[action] += value
+
+    return root.visit_counts
+
+
+def visit_policy(
+    visit_counts: npt.NDArray[np.float64], temperature: float
+) -> npt.NDArray[np.float64]:
+    """Temperature 0 puts all probability on the most visited action."""
+    if temperature == 0:
+        policy = np.zeros_like(visit_counts)
+        policy[np.argmax(visit_counts)] = 1
+        return policy
+    # Dividing by the maximum first keeps small temperatures from overflowing.
+    relative_counts: npt.NDArray[np.float64] = visit_counts / np.max(visit_counts)
+    weights: npt.NDArray[np.float64] = relative_counts ** (1 / temperature)
+    return weights / float(np.sum(weights))
+
+
+def _expand(state: State, evaluator: Evaluator) -> tuple[_Node, float]:
+    probabilities, value = evaluator(state)
+    legal_action_mask = state.legal_action_mask()
+
+    priors = probabilities.astype(np.float64)
+    priors[~legal_action_mask] = 0.0
+    total = float(np.sum(priors))
+
+    if total > 0:
+        priors /= total
+    else:
+        legal_count = float(np.sum(legal_action_mask))
+        priors = legal_action_mask.astype(np.float64) / legal_count
+
+    return _Node(state, priors, legal_action_mask), value
+
+
+def _select_action(node: _Node, c_puct: float) -> int:
+    counts = node.visit_counts
+    visited = counts > 0
+
+    mean_values = np.zeros_like(counts)
+    _ = np.divide(node.total_values, counts, out=mean_values, where=visited)
+
+    total_visits = float(np.sum(counts))
+    exploration_scale = c_puct * math.sqrt(max(total_visits, 1))
+    exploration = exploration_scale * node.priors / (1 + counts)
+
+    scores = mean_values + exploration
+    scores[~node.legal_action_mask] = -np.inf
+    return int(np.argmax(scores))
