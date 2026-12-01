@@ -1,0 +1,58 @@
+import numpy as np
+import numpy.typing as npt
+
+from alphazero.buffer import Example
+from alphazero.games.base import Game, State
+from alphazero.mcts import Evaluator, search, visit_policy
+
+
+def generate_game_examples(
+    game: Game,
+    evaluator: Evaluator,
+    simulations: int,
+    *,
+    temperature_moves: int = 10,
+    augment: bool = False,
+    rng: np.random.Generator | None = None,
+) -> list[Example]:
+    """Plays one game. Early moves are sampled, later moves are the most visited."""
+    rng = rng or np.random.default_rng()
+
+    state = game.initial_state()
+    positions: list[tuple[State, npt.NDArray[np.float64]]] = []
+
+    while not state.is_terminal():
+        counts = search(state, evaluator, simulations, rng=rng)
+        policy = visit_policy(counts, 1.0)
+        positions.append((state, policy))
+
+        temperature = 1.0 if len(positions) <= temperature_moves else 0.0
+        move_policy = visit_policy(counts, temperature)
+        action = int(rng.choice(len(move_policy), p=move_policy))
+        state = state.play(action)
+
+    return _examples(positions, state.outcome(), augment)
+
+
+def _examples(
+    positions: list[tuple[State, npt.NDArray[np.float64]]],
+    final_outcome: float,
+    augment: bool,
+) -> list[Example]:
+    """The final outcome is for the player to move after the last position."""
+    examples: list[Example] = []
+
+    for index, (state, policy) in enumerate(positions):
+        moves_left = len(positions) - index
+        sign = 1.0 if moves_left % 2 == 0 else -1.0
+        value = final_outcome * sign
+
+        if augment:
+            pairs = state.symmetries(policy)
+        else:
+            pairs = [(state.observation(), policy)]
+
+        for observation, pair_policy in pairs:
+            examples.append(Example(observation, pair_policy, value))
+
+    return examples
