@@ -6,10 +6,7 @@ from alphazero.games.base import State
 from alphazero.games.connect4 import COLS, Connect4
 from alphazero.mcts import model_evaluator, search, visit_policy
 from alphazero.model import Model
-
-
-def uniform_evaluator(_state: State) -> tuple[npt.NDArray[np.float32], float]:
-    return np.ones(COLS, dtype=np.float32), 0.0
+from alphazero.testing import uniform_evaluator
 
 
 def zero_evaluator(_state: State) -> tuple[npt.NDArray[np.float32], float]:

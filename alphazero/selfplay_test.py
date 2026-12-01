@@ -2,13 +2,9 @@ import numpy as np
 import numpy.typing as npt
 
 from alphazero.buffer import ReplayBuffer
-from alphazero.games.base import State
 from alphazero.games.connect4 import COLS, ROWS, Connect4
 from alphazero.selfplay import generate_game_examples
-
-
-def uniform_evaluator(_state: State) -> tuple[npt.NDArray[np.float32], float]:
-    return np.ones(COLS, dtype=np.float32), 0.0
+from alphazero.testing import uniform_evaluator
 
 
 def test_examples_have_the_right_shapes_and_policies():
