@@ -5,6 +5,7 @@ from typing import final, override
 import numpy as np
 import numpy.typing as npt
 
+from alphazero.config import Config
 from alphazero.games.base import Game, State
 
 Board = npt.NDArray[np.int8]
@@ -87,6 +88,11 @@ class Connect4State(State):
 class Connect4(Game):
     num_actions = COLS
     observation_shape = (2, ROWS, COLS)
+
+    @staticmethod
+    @override
+    def default_config() -> Config:
+        return Config(game="connect4")
 
     @override
     def initial_state(self) -> Connect4State:

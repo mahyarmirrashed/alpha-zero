@@ -3,6 +3,8 @@ from abc import ABC, abstractmethod
 import numpy as np
 import numpy.typing as npt
 
+from alphazero.config import Config
+
 
 class State(ABC):
     @abstractmethod
@@ -34,6 +36,10 @@ class State(ABC):
 class Game(ABC):
     num_actions: int  # length of the legal_action_mask() and of the policy
     observation_shape: tuple[int, ...]  # shape of State.observation()
+
+    @staticmethod
+    @abstractmethod
+    def default_config() -> Config: ...
 
     @abstractmethod
     def initial_state(self) -> State: ...
