@@ -225,6 +225,9 @@ __marimo__/
 # Kubernetes
 .kube/
 
+# Training runs
+runs/
+
 # MLflow
 mlruns/
 mlartifacts/
