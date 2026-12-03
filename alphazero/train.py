@@ -1,0 +1,142 @@
+# pyright: reportPrivateImportUsage=false
+import json
+import logging
+import time
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+
+import mlflow
+import numpy as np
+import torch
+from torch.nn import functional as F
+
+from alphazero.buffer import Example, ReplayBuffer
+from alphazero.config import Config
+from alphazero.games.registry import GAMES
+from alphazero.mcts import model_evaluator
+from alphazero.model import Model
+from alphazero.selfplay import generate_game_examples
+
+logger = logging.getLogger(__name__)
+
+
+def run(config: Config) -> Path:
+    """Trains one network and returns the run directory."""
+    start_time = time.perf_counter()
+    game = GAMES[config.game]()
+    rng = np.random.default_rng(config.seed)
+    _ = torch.manual_seed(config.seed)  # pyright: ignore[reportUnknownMemberType]
+
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_dir = Path("runs") / f"{config.game}-{timestamp}"
+    run_dir.mkdir(parents=True)
+    _ = (run_dir / "config.json").write_text(json.dumps(asdict(config), indent=2))
+
+    model = Model(game, config.blocks, config.filters).to(config.device)
+    evaluator = model_evaluator(model)
+    buffer = ReplayBuffer(config.buffer_size, rng)
+    optimizer = torch.optim.SGD(
+        model.parameters(),
+        lr=config.learning_rate,
+        momentum=config.momentum,
+        weight_decay=config.weight_decay,
+    )
+
+    with mlflow.start_run(run_name=run_dir.name):
+        _ = mlflow.log_params(asdict(config))
+
+        for iteration in range(1, config.iterations + 1):
+            for _ in range(config.games_per_iteration):
+                examples = generate_game_examples(
+                    game,
+                    evaluator,
+                    config.simulations_per_move,
+                    c_puct=config.c_puct,
+                    noise_epsilon=config.noise_epsilon,
+                    noise_alpha=config.noise_alpha,
+                    sampled_moves=config.sampled_moves,
+                    augment=config.augment,
+                    rng=rng,
+                )
+                buffer.add(examples)
+
+            if len(buffer) < config.batch_size:
+                logger.warning(
+                    "buffer has %d examples, fewer than batch_size %d",
+                    len(buffer),
+                    config.batch_size,
+                )
+
+            batch_size = min(config.batch_size, len(buffer))
+            policy_losses: list[float] = []
+            value_losses: list[float] = []
+            for _ in range(config.steps_per_iteration):
+                batch = buffer.sample(batch_size)
+                policy_loss, value_loss = train_step(
+                    model, optimizer, batch, config.device
+                )
+                policy_losses.append(policy_loss)
+                value_losses.append(value_loss)
+
+            torch.save(model.state_dict(), run_dir / f"checkpoint-{iteration}.pt")
+
+            mean_policy_loss = float(np.mean(policy_losses))
+            mean_value_loss = float(np.mean(value_losses))
+            _ = mlflow.log_metrics(
+                {
+                    "policy_loss": mean_policy_loss,
+                    "value_loss": mean_value_loss,
+                    "buffer_size": len(buffer),
+                },
+                step=iteration,
+            )
+            logger.info(
+                "iteration %d/%d  policy_loss %.3f  value_loss %.3f  buffer %d",
+                iteration,
+                config.iterations,
+                mean_policy_loss,
+                mean_value_loss,
+                len(buffer),
+            )
+
+    elapsed_seconds = time.perf_counter() - start_time
+    logger.info("finished in %.0f seconds", elapsed_seconds)
+
+    return run_dir
+
+
+def train_step(
+    model: Model,
+    optimizer: torch.optim.Optimizer,
+    batch: list[Example],
+    device: str,
+) -> tuple[float, float]:
+    """Returns the policy loss and the value loss, which are weighted equally."""
+    observations = torch.tensor(
+        np.stack([example.observation for example in batch]), device=device
+    )
+    policies = torch.tensor(
+        np.stack([example.policy for example in batch]).astype(np.float32),
+        device=device,
+    )
+    values = torch.tensor(
+        np.array([example.value for example in batch], dtype=np.float32),
+        device=device,
+    )
+
+    _ = model.train()
+    logits: torch.Tensor
+    predicted_values: torch.Tensor
+    logits, predicted_values = model(observations)  # pyright: ignore[reportAny]
+
+    log_probabilities = F.log_softmax(logits, dim=1)
+    policy_loss = -(policies * log_probabilities).sum(dim=1).mean()
+    value_loss = F.mse_loss(predicted_values, values)
+    loss = policy_loss + value_loss
+
+    optimizer.zero_grad()
+    _ = loss.backward()  # pyright: ignore[reportUnknownMemberType]
+    _ = optimizer.step()
+
+    return policy_loss.item(), value_loss.item()
