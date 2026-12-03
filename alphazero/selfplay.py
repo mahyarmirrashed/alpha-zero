@@ -11,6 +11,9 @@ def generate_game_examples(
     evaluator: Evaluator,
     simulations: int,
     *,
+    c_puct: float = 2.0,
+    noise_epsilon: float = 0.25,
+    noise_alpha: float = 1.0,
     sampled_moves: int = 10,
     augment: bool = False,
     rng: np.random.Generator | None = None,
@@ -22,7 +25,15 @@ def generate_game_examples(
     positions: list[tuple[State, npt.NDArray[np.float64]]] = []
 
     while not state.is_terminal():
-        counts = search(state, evaluator, simulations, rng=rng)
+        counts = search(
+            state,
+            evaluator,
+            simulations,
+            c_puct=c_puct,
+            noise_epsilon=noise_epsilon,
+            noise_alpha=noise_alpha,
+            rng=rng,
+        )
         policy = visit_policy(counts, 1.0)
         positions.append((state, policy))
 
