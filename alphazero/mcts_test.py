@@ -41,6 +41,15 @@ def test_visits_only_legal_actions():
     assert counts.sum() == 50
 
 
+def test_zero_noise_epsilon_draws_no_noise():
+    rng = np.random.default_rng(0)
+    state_before = rng.bit_generator.state
+    _ = search(
+        Connect4().initial_state(), uniform_evaluator, 10, noise_epsilon=0, rng=rng
+    )
+    assert rng.bit_generator.state == state_before
+
+
 def test_terminal_root_raises():
     state = play_moves(0, 1, 0, 1, 0, 1, 0)  # four in column 0
     with pytest.raises(ValueError):

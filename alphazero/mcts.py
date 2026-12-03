@@ -67,9 +67,10 @@ def search(
 
     root, _ = _expand(root_state, evaluator)
     legal_actions = np.flatnonzero(root.legal_action_mask)
-    noise = rng.dirichlet([noise_alpha] * len(legal_actions))
-    root.priors[legal_actions] *= 1 - noise_epsilon
-    root.priors[legal_actions] += noise_epsilon * noise
+    if noise_epsilon > 0:
+        noise = rng.dirichlet([noise_alpha] * len(legal_actions))
+        root.priors[legal_actions] *= 1 - noise_epsilon
+        root.priors[legal_actions] += noise_epsilon * noise
     nodes = {root_state.key(): root}
 
     for _ in range(simulations):
