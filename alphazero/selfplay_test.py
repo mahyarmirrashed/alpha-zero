@@ -71,7 +71,7 @@ def test_policy_target_is_not_one_hot_when_moves_are_greedy():
         Connect4(),
         uniform_evaluator,
         30,
-        temperature_moves=0,
+        sampled_moves=0,
         rng=np.random.default_rng(0),
     )
 

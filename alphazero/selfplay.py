@@ -11,7 +11,7 @@ def generate_game_examples(
     evaluator: Evaluator,
     simulations: int,
     *,
-    temperature_moves: int = 10,
+    sampled_moves: int = 10,
     augment: bool = False,
     rng: np.random.Generator | None = None,
 ) -> list[Example]:
@@ -26,7 +26,7 @@ def generate_game_examples(
         policy = visit_policy(counts, 1.0)
         positions.append((state, policy))
 
-        temperature = 1.0 if len(positions) <= temperature_moves else 0.0
+        temperature = 1.0 if len(positions) <= sampled_moves else 0.0
         move_policy = visit_policy(counts, temperature)
         action = int(rng.choice(len(move_policy), p=move_policy))
         state = state.play(action)
