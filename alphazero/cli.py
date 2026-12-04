@@ -60,16 +60,24 @@ def play_command(
 
 
 @app.command("train")
-def train_command(game: str = "connect4", config: Path | None = None) -> None:
-    """Trains a network by self-play. --config replaces the game's defaults."""
+def train_command(
+    game: str = "connect4",
+    config: Path | None = None,
+    resume: Path | None = None,
+) -> None:
+    """Trains a network by self-play. --config and --resume are mutually exclusive."""
     if game not in GAMES:
         raise typer.BadParameter(f"unknown game {game!r}, choose from {list(GAMES)}")
+    if resume is not None and config is not None:
+        raise typer.BadParameter("--resume and --config cannot be used together")
 
-    if config is None:
+    if resume is not None:
+        run_config = Config.load(resume / "config.json")
+    elif config is None:
         run_config = GAMES[game].default_config()
     else:
         run_config = Config.load(config)
 
-    run_dir = train.run(run_config)
+    run_dir = train.run(run_config, resume)
     checkpoint = run_dir / f"checkpoint-{run_config.iterations}.pt"
     typer.echo(f"final checkpoint: {checkpoint}")

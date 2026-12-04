@@ -11,6 +11,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from alphazero import train_state
 from alphazero.buffer import Example, ReplayBuffer
 from alphazero.config import Config
 from alphazero.games.registry import GAMES
@@ -21,17 +22,20 @@ from alphazero.selfplay import generate_game_examples
 logger = logging.getLogger(__name__)
 
 
-def run(config: Config) -> Path:
+def run(config: Config, resume_dir: Path | None = None) -> Path:
     """Trains one network and returns the run directory."""
     start_time = time.perf_counter()
     game = GAMES[config.game]()
     rng = np.random.default_rng(config.seed)
     _ = torch.manual_seed(config.seed)  # pyright: ignore[reportUnknownMemberType]
 
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir = Path("runs") / f"{config.game}-{timestamp}"
-    run_dir.mkdir(parents=True)
-    _ = (run_dir / "config.json").write_text(json.dumps(asdict(config), indent=2))
+    if resume_dir is None:
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        run_dir = Path("runs") / f"{config.game}-{timestamp}"
+        run_dir.mkdir(parents=True)
+        _ = (run_dir / "config.json").write_text(json.dumps(asdict(config), indent=2))
+    else:
+        run_dir = resume_dir
 
     model = Model(game, config.blocks, config.filters).to(config.device)
     evaluator = model_evaluator(model)
@@ -43,10 +47,17 @@ def run(config: Config) -> Path:
         weight_decay=config.weight_decay,
     )
 
+    first_iteration = 1
+    if resume_dir is not None:
+        last_iteration = train_state.load(
+            run_dir / "state.pt", model, optimizer, buffer, rng
+        )
+        first_iteration = last_iteration + 1
+
     with mlflow.start_run(run_name=run_dir.name):
         _ = mlflow.log_params(asdict(config))
 
-        for iteration in range(1, config.iterations + 1):
+        for iteration in range(first_iteration, config.iterations + 1):
             for _ in range(config.games_per_iteration):
                 examples = generate_game_examples(
                     game,
@@ -80,6 +91,9 @@ def run(config: Config) -> Path:
                 value_losses.append(value_loss)
 
             torch.save(model.state_dict(), run_dir / f"checkpoint-{iteration}.pt")
+            train_state.save(
+                run_dir / "state.pt", iteration, model, optimizer, buffer, rng
+            )
 
             mean_policy_loss = float(np.mean(policy_losses))
             mean_value_loss = float(np.mean(value_losses))
