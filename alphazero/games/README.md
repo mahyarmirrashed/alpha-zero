@@ -33,6 +33,7 @@ This document covers the interface and how it is called.
 | `State.observation()`       | the position as numbers                  | the model             |
 | `State.outcome()`           | the result of a terminal state           | the search, self-play |
 | `State.play(action)`        | the next state, the other player to move | the search, self-play |
+| `State.render()`            | the position as text                     | the `play` command    |
 | `State.symmetries(policy)`  | equivalent (observation, policy) pairs   | training data         |
 
 ## Flow: playing one game

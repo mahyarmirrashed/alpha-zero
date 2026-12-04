@@ -34,6 +34,13 @@ def test_initial_state():
         _ = state.outcome()
 
 
+def test_render_shows_the_player_to_move_as_x():
+    # Player 1 played column 3, so player 2 is to move and sees it as o.
+    lines = play([3]).render().splitlines()
+    assert lines[5] == ". . . o . . ."
+    assert lines[6] == "0 1 2 3 4 5 6"
+
+
 def test_pieces_fall_to_the_bottom():
     obs = play([3, 3]).observation()
     # Player 1 moved first, so after two moves they are to move again.

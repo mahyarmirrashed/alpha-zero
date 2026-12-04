@@ -75,6 +75,18 @@ class Connect4State(State):
         return Connect4State(-board, lost=opponent_won)
 
     @override
+    def render(self) -> str:
+        symbols = {0: ".", 1: "x", -1: "o"}
+
+        lines = [
+            " ".join(symbols[self._board.item(row, col)] for col in range(COLS))
+            for row in range(ROWS)
+        ]
+        lines.append(" ".join(str(col) for col in range(COLS)))
+
+        return "\n".join(lines)
+
+    @override
     def symmetries(self, policy: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
         mirrored_observation = self.observation()[:, :, ::-1].copy()
         mirrored_policy = policy[::-1].copy()

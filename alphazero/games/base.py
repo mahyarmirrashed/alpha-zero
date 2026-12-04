@@ -28,6 +28,10 @@ class State(ABC):
     @abstractmethod
     def play(self, action: int) -> "State": ...
 
+    @abstractmethod
+    def render(self) -> str:
+        """The position as text, as seen by the player to move."""
+
     def symmetries(self, policy: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
         """Equivalent (observation, policy) pairs."""
         return [(self.observation(), policy)]
