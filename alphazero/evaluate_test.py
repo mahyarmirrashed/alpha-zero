@@ -15,13 +15,6 @@ from alphazero.model import Model
 from alphazero.players import Player
 
 
-def column_player(column: int) -> Player:
-    def play(_state: State) -> int:
-        return column
-
-    return play
-
-
 def test_load_checkpoint(tmp_path: Path):
     config = Config(blocks=1, filters=8)
     _ = (tmp_path / "config.json").write_text(json.dumps(asdict(config)))
@@ -51,7 +44,7 @@ def test_play_human_reports_the_result_for_the_human(
 
     monkeypatch.setattr("builtins.input", read_answer)
 
-    play_human(Connect4(), column_player(1), human_first=human_first)
+    play_human(Connect4(), _column_player(1), human_first=human_first)
 
     assert capsys.readouterr().out.splitlines()[-1] == expected
 
@@ -60,10 +53,17 @@ def test_play_match_counts_from_player_a_and_alternates_sides():
     # Whoever moves first wins by stacking a column. Player A moves first in games 0 and 2.
     wins, draws, losses = play_match(
         Connect4(),
-        column_player(0),
-        column_player(1),
+        _column_player(0),
+        _column_player(1),
         3,
         opening_moves=0,
         rng=np.random.default_rng(0),
     )
     assert (wins, draws, losses) == (2, 0, 1)
+
+
+def _column_player(column: int) -> Player:
+    def play(_state: State) -> int:
+        return column
+
+    return play

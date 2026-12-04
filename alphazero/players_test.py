@@ -9,7 +9,7 @@ from alphazero.players import mcts_player, random_player, rollout_evaluator
 
 
 @final
-class CountdownState(State):
+class _CountdownState(State):
     def __init__(self, remaining: int):
         self.remaining: int = remaining
 
@@ -35,7 +35,7 @@ class CountdownState(State):
 
     @override
     def play(self, action: int) -> State:
-        return CountdownState(self.remaining - 1)
+        return _CountdownState(self.remaining - 1)
 
     @override
     def render(self) -> str:
@@ -63,6 +63,6 @@ def test_rollout_player_finds_one_move_win():
 
 def test_rollout_value_is_for_the_player_to_move():
     evaluate = rollout_evaluator(np.random.default_rng(0))
-    _, value_after_one_move = evaluate(CountdownState(1))
-    _, value_after_two_moves = evaluate(CountdownState(2))
+    _, value_after_one_move = evaluate(_CountdownState(1))
+    _, value_after_two_moves = evaluate(_CountdownState(2))
     assert (value_after_one_move, value_after_two_moves) == (1.0, -1.0)

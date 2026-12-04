@@ -9,33 +9,22 @@ from alphazero.model import Model
 from alphazero.testing import uniform_evaluator
 
 
-def zero_evaluator(_state: State) -> tuple[npt.NDArray[np.float32], float]:
-    return np.zeros(COLS, dtype=np.float32), 0.0
-
-
-def play_moves(*actions: int) -> State:
-    state = Connect4().initial_state()
-    for action in actions:
-        state = state.play(action)
-    return state
-
-
 def test_finds_one_move_win():
     # The player to move has three in column 0, the opponent three in column 1.
-    state = play_moves(0, 1, 0, 1, 0, 1)
+    state = _play_moves(0, 1, 0, 1, 0, 1)
     counts = search(state, uniform_evaluator, 200, rng=np.random.default_rng(0))
     assert counts.argmax() == 0
 
 
 def test_avoids_one_move_loss():
     # The opponent has three in the bottom row and wins at column 3.
-    state = play_moves(0, 6, 1, 6, 2)
+    state = _play_moves(0, 6, 1, 6, 2)
     counts = search(state, uniform_evaluator, 400, rng=np.random.default_rng(0))
     assert counts.argmax() == 3
 
 
 def test_visits_only_legal_actions():
-    state = play_moves(0, 0, 0, 0, 0, 0)  # column 0 is full
+    state = _play_moves(0, 0, 0, 0, 0, 0)  # column 0 is full
     counts = search(state, uniform_evaluator, 50, rng=np.random.default_rng(0))
     assert counts[0] == 0
     assert counts.sum() == 50
@@ -51,14 +40,14 @@ def test_zero_noise_epsilon_draws_no_noise():
 
 
 def test_terminal_root_raises():
-    state = play_moves(0, 1, 0, 1, 0, 1, 0)  # four in column 0
+    state = _play_moves(0, 1, 0, 1, 0, 1, 0)  # four in column 0
     with pytest.raises(ValueError):
         _ = search(state, uniform_evaluator, 10)
 
 
 def test_zero_priors_fall_back_to_legal_actions():
-    state = play_moves(0, 0, 0, 0, 0, 0)  # column 0 is full
-    counts = search(state, zero_evaluator, 30, rng=np.random.default_rng(0))
+    state = _play_moves(0, 0, 0, 0, 0, 0)  # column 0 is full
+    counts = search(state, _zero_evaluator, 30, rng=np.random.default_rng(0))
     assert counts[0] == 0
     assert counts.sum() == 30
 
@@ -95,7 +84,7 @@ def test_value_is_negated_after_two_moves():
 
 def test_untrained_model_finds_one_move_win():
     model = Model(Connect4(), blocks=1, filters=8)
-    state = play_moves(0, 1, 0, 1, 0, 1)
+    state = _play_moves(0, 1, 0, 1, 0, 1)
     counts = search(state, model_evaluator(model), 200, rng=np.random.default_rng(0))
     assert counts.argmax() == 0
 
@@ -116,3 +105,14 @@ def test_visit_policy():
 def test_visit_policy_with_small_temperature():
     policy = visit_policy(np.array([10.0, 5.0]), 0.003)
     assert np.allclose(policy, [1, 0])
+
+
+def _zero_evaluator(_state: State) -> tuple[npt.NDArray[np.float32], float]:
+    return np.zeros(COLS, dtype=np.float32), 0.0
+
+
+def _play_moves(*actions: int) -> State:
+    state = Connect4().initial_state()
+    for action in actions:
+        state = state.play(action)
+    return state
