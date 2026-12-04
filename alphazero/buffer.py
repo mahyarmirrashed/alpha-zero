@@ -31,6 +31,13 @@ class ReplayBuffer:
                 self._examples[self._next_index] = example
                 self._next_index = (self._next_index + 1) % self._capacity
 
+    def get_state(self) -> tuple[list[Example], int]:
+        return list(self._examples), self._next_index
+
+    def load_state(self, examples: list[Example], next_index: int) -> None:
+        self._examples = examples
+        self._next_index = next_index
+
     def sample(self, batch_size: int) -> list[Example]:
         if batch_size > len(self._examples):
             raise ValueError("batch size is larger than the buffer")
