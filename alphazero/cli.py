@@ -1,9 +1,10 @@
 import logging
 from pathlib import Path
 
+import numpy as np
 import typer
 
-from alphazero import train
+from alphazero import evaluate, players, train
 from alphazero.config import Config
 from alphazero.games.registry import GAMES
 
@@ -14,6 +15,48 @@ app = typer.Typer(no_args_is_help=True)
 def callback() -> None:
     """AlphaZero from scratch."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+
+@app.command("eval")
+def eval_command(
+    checkpoint: Path,
+    opponent: str = "random",
+    games: int = 100,
+    simulations: int = 50,
+    seed: int = 0,
+) -> None:
+    """Plays a checkpoint against random, mcts or another checkpoint's path."""
+    rng = np.random.default_rng(seed)
+    game, model = evaluate.load_checkpoint(checkpoint)
+    player = players.model_player(model, simulations, rng)
+
+    if opponent == "random":
+        opponent_player = players.random_player(rng)
+    elif opponent == "mcts":
+        rollouts = players.rollout_evaluator(rng)
+        opponent_player = players.mcts_player(rollouts, simulations, rng)
+    else:
+        _, opponent_model = evaluate.load_checkpoint(Path(opponent))
+        opponent_player = players.model_player(opponent_model, simulations, rng)
+
+    wins, draws, losses = evaluate.play_match(
+        game, player, opponent_player, games, rng=rng
+    )
+    typer.echo(f"wins {wins}  draws {draws}  losses {losses}")
+
+
+@app.command("play")
+def play_command(
+    checkpoint: Path,
+    simulations: int = 50,
+    human_first: bool = True,
+    seed: int = 0,
+) -> None:
+    """Plays a checkpoint as a human, who types the number of an action."""
+    rng = np.random.default_rng(seed)
+    game, model = evaluate.load_checkpoint(checkpoint)
+    agent = players.model_player(model, simulations, rng)
+    evaluate.play_human(game, agent, human_first=human_first)
 
 
 @app.command("train")
