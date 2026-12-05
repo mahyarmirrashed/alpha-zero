@@ -16,7 +16,9 @@ def load_checkpoint(checkpoint: Path) -> tuple[Game, Model]:
     game = GAMES[config.game]()
 
     model = Model(game, config.blocks, config.filters)
-    weights: dict[str, torch.Tensor] = torch.load(checkpoint, weights_only=True)  # pyright: ignore[reportAny]
+    weights: dict[str, torch.Tensor] = torch.load(  # pyright: ignore[reportAny]
+        checkpoint, map_location="cpu", weights_only=True
+    )
     _ = model.load_state_dict(weights)
 
     return game, model
