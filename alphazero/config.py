@@ -21,6 +21,7 @@ class Config:
     steps_per_iteration: int = 50
 
     # Self-play
+    workers: int = 1  # 1 plays in the main process
     simulations_per_move: int = 50
     c_puct: float = 2.0
     noise_epsilon: float = 0.25
