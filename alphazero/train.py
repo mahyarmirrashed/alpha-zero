@@ -7,7 +7,6 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-import mlflow
 import numpy as np
 import torch
 from torch.nn import functional as F
@@ -57,9 +56,7 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
         first_iteration = last_iteration + 1
 
     pool_context = WorkerPool(config, model) if config.workers > 1 else nullcontext()
-    with pool_context as pool, mlflow.start_run(run_name=run_dir.name):
-        _ = mlflow.log_params(asdict(config))
-
+    with pool_context as pool:
         for iteration in range(first_iteration, config.iterations + 1):
             if pool is None:
                 for _ in range(config.games_per_iteration):
@@ -105,14 +102,14 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
 
             mean_policy_loss = float(np.mean(policy_losses))
             mean_value_loss = float(np.mean(value_losses))
-            _ = mlflow.log_metrics(
-                {
-                    "policy_loss": mean_policy_loss,
-                    "value_loss": mean_value_loss,
-                    "buffer_size": len(buffer),
-                },
-                step=iteration,
-            )
+            metrics = {
+                "iteration": iteration,
+                "policy_loss": mean_policy_loss,
+                "value_loss": mean_value_loss,
+                "buffer_size": len(buffer),
+            }
+            with (run_dir / "metrics.jsonl").open("a") as metrics_file:
+                _ = metrics_file.write(json.dumps(metrics) + "\n")
             logger.info(
                 "iteration %d/%d  policy_loss %.3f  value_loss %.3f  buffer %d",
                 iteration,

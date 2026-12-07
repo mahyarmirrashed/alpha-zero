@@ -22,6 +22,8 @@ def test_run_writes_config_and_checkpoints(
     assert saved == asdict(config)
     assert (run_dir / "checkpoint-1.pt").exists()
     assert (run_dir / "checkpoint-2.pt").exists()
+    metrics = (run_dir / "metrics.jsonl").read_text().splitlines()
+    assert [json.loads(line)["iteration"] for line in metrics] == [1, 2]
 
 
 def test_run_with_workers_writes_checkpoints(
