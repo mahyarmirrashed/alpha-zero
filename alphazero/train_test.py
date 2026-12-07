@@ -1,5 +1,5 @@
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -20,6 +20,18 @@ def test_run_writes_config_and_checkpoints(
     assert run_dir.parent == Path("runs")
     saved: object = json.loads((run_dir / "config.json").read_text())  # pyright: ignore[reportAny]
     assert saved == asdict(config)
+    assert (run_dir / "checkpoint-1.pt").exists()
+    assert (run_dir / "checkpoint-2.pt").exists()
+
+
+def test_run_with_workers_writes_checkpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.chdir(tmp_path)
+    config = replace(_tiny_config(iterations=2), workers=2)
+
+    run_dir = run(config)
+
     assert (run_dir / "checkpoint-1.pt").exists()
     assert (run_dir / "checkpoint-2.pt").exists()
 

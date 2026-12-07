@@ -2,6 +2,7 @@
 import json
 import logging
 import time
+from contextlib import nullcontext
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ from alphazero.games.registry import GAMES
 from alphazero.mcts import model_evaluator
 from alphazero.model import Model
 from alphazero.selfplay import generate_game_examples
+from alphazero.workers import WorkerPool
 
 logger = logging.getLogger(__name__)
 
@@ -54,23 +56,29 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
         )
         first_iteration = last_iteration + 1
 
-    with mlflow.start_run(run_name=run_dir.name):
+    pool_context = WorkerPool(config, model) if config.workers > 1 else nullcontext()
+    with pool_context as pool, mlflow.start_run(run_name=run_dir.name):
         _ = mlflow.log_params(asdict(config))
 
         for iteration in range(first_iteration, config.iterations + 1):
-            for _ in range(config.games_per_iteration):
-                examples = generate_game_examples(
-                    game,
-                    evaluator,
-                    config.simulations_per_move,
-                    c_puct=config.c_puct,
-                    noise_epsilon=config.noise_epsilon,
-                    noise_alpha=config.noise_alpha,
-                    sampled_moves=config.sampled_moves,
-                    augment=config.augment,
-                    rng=rng,
-                )
-                buffer.add(examples)
+            if pool is None:
+                for _ in range(config.games_per_iteration):
+                    examples = generate_game_examples(
+                        game,
+                        evaluator,
+                        config.simulations_per_move,
+                        c_puct=config.c_puct,
+                        noise_epsilon=config.noise_epsilon,
+                        noise_alpha=config.noise_alpha,
+                        sampled_moves=config.sampled_moves,
+                        augment=config.augment,
+                        rng=rng,
+                    )
+                    buffer.add(examples)
+            else:
+                pool.update_weights(model)
+                for examples in pool.play_games(config.games_per_iteration, rng):
+                    buffer.add(examples)
 
             if len(buffer) < config.batch_size:
                 logger.warning(
