@@ -33,7 +33,8 @@ class _Node:
 
 def model_evaluator(model: Model) -> Evaluator:
     def evaluate(state: State) -> tuple[npt.NDArray[np.float32], float]:
-        observation = torch.tensor(state.observation()[np.newaxis])  # pyright: ignore[reportPrivateImportUsage]
+        device = next(model.parameters()).device
+        observation = torch.tensor(state.observation()[np.newaxis], device=device)  # pyright: ignore[reportPrivateImportUsage]
 
         was_training = model.training
         _ = model.eval()
@@ -43,7 +44,8 @@ def model_evaluator(model: Model) -> Evaluator:
             logits, value = model(observation)  # pyright: ignore[reportAny]
         _ = model.train(was_training)
 
-        probabilities: npt.NDArray[np.float32] = F.softmax(logits[0], dim=0).numpy()
+        policy = F.softmax(logits[0], dim=0)
+        probabilities: npt.NDArray[np.float32] = policy.cpu().numpy()
         expected_outcome: float = value.item()
         return probabilities, expected_outcome
 
