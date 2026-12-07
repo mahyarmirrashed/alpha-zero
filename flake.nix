@@ -24,7 +24,6 @@
 
         pythonPackages =
           ps: with ps; [
-            mlflow
             numpy
             pytest
             torch
