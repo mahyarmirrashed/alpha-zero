@@ -107,17 +107,15 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
                 "iteration": iteration,
                 "policy_loss": mean_policy_loss,
                 "value_loss": mean_value_loss,
-                "buffer_size": len(buffer),
             }
             with (run_dir / "metrics.jsonl").open("a") as metrics_file:
                 _ = metrics_file.write(json.dumps(metrics) + "\n")
             logger.info(
-                "iteration %d/%d  policy_loss %.3f  value_loss %.3f  buffer %d",
+                "iteration %d/%d  policy_loss %.3f  value_loss %.3f",
                 iteration,
                 config.iterations,
                 mean_policy_loss,
                 mean_value_loss,
-                len(buffer),
             )
 
     elapsed_seconds = time.perf_counter() - start_time
