@@ -37,12 +37,14 @@ def model_evaluator(model: Model) -> Evaluator:
         observation = torch.tensor(state.observation()[np.newaxis], device=device)  # pyright: ignore[reportPrivateImportUsage]
 
         was_training = model.training
-        _ = model.eval()
+        if was_training:
+            _ = model.eval()
         with torch.no_grad():
             logits: torch.Tensor
             value: torch.Tensor
             logits, value = model(observation)  # pyright: ignore[reportAny]
-        _ = model.train(was_training)
+        if was_training:
+            _ = model.train()
 
         policy = F.softmax(logits[0], dim=0)
         probabilities: npt.NDArray[np.float32] = policy.cpu().numpy()

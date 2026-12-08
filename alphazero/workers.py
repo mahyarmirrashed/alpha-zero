@@ -76,6 +76,7 @@ def _initialize_worker(config: Config, shared_weights: dict[str, torch.Tensor]) 
         parameter.data = shared_weights[name]
     for name, buffer in model.named_buffers():
         buffer.data = shared_weights[name]
+    _ = model.eval()
 
     _worker = _Worker(config, game, model_evaluator(model))
 

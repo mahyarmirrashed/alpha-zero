@@ -95,6 +95,12 @@ def test_model_evaluator_keeps_training_mode():
     assert model.training
 
 
+def test_model_evaluator_keeps_eval_mode():
+    model = Model(Connect4(), blocks=1, filters=8).eval()
+    _ = model_evaluator(model)(Connect4().initial_state())
+    assert not model.training
+
+
 def test_visit_policy():
     counts = np.array([1.0, 3.0, 0.0])
     assert visit_policy(counts, 0).tolist() == [0, 1, 0]
