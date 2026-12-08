@@ -10,8 +10,10 @@ from torch.nn import functional as F
 from alphazero.games.base import State
 from alphazero.model import Model
 
-# Maps a state to (action probabilities, value).
-Evaluator = Callable[[State], tuple[npt.NDArray[np.float32], float]]
+# The action probabilities and the value of one state.
+Evaluation = tuple[npt.NDArray[np.float32], float]
+Evaluator = Callable[[State], Evaluation]
+BatchedEvaluator = Callable[[list[State]], list[Evaluation]]
 
 
 @final
@@ -32,24 +34,41 @@ class _Node:
 
 
 def model_evaluator(model: Model) -> Evaluator:
-    def evaluate(state: State) -> tuple[npt.NDArray[np.float32], float]:
+    evaluate_batch = model_evaluator_batched(model)
+
+    def evaluate(state: State) -> Evaluation:
+        return evaluate_batch([state])[0]
+
+    return evaluate
+
+
+def model_evaluator_batched(model: Model) -> BatchedEvaluator:
+    def evaluate(states: list[State]) -> list[Evaluation]:
         device = next(model.parameters()).device
-        observation = torch.tensor(state.observation()[np.newaxis], device=device)  # pyright: ignore[reportPrivateImportUsage]
+        observations = torch.tensor(  # pyright: ignore[reportPrivateImportUsage]
+            np.stack([state.observation() for state in states]), device=device
+        )
 
         was_training = model.training
+
         if was_training:
             _ = model.eval()
         with torch.no_grad():
             logits: torch.Tensor
-            value: torch.Tensor
-            logits, value = model(observation)  # pyright: ignore[reportAny]
+            values: torch.Tensor
+            logits, values = model(observations)  # pyright: ignore[reportAny]
         if was_training:
             _ = model.train()
 
-        policy = F.softmax(logits[0], dim=0)
-        probabilities: npt.NDArray[np.float32] = policy.cpu().numpy()
-        expected_outcome: float = value.item()
-        return probabilities, expected_outcome
+        policies = F.softmax(logits, dim=1)
+        probabilities: npt.NDArray[np.float32] = policies.cpu().numpy()
+        expected_outcomes: npt.NDArray[np.float32] = values.cpu().numpy()
+
+        evaluations: list[Evaluation] = []
+        for row in range(len(states)):
+            evaluations.append((probabilities[row], expected_outcomes.item(row)))
+
+        return evaluations
 
     return evaluate
 

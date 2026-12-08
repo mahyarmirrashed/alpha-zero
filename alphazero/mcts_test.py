@@ -4,7 +4,12 @@ import pytest
 
 from alphazero.games.base import State
 from alphazero.games.connect4 import COLS, Connect4
-from alphazero.mcts import model_evaluator, search, visit_policy
+from alphazero.mcts import (
+    model_evaluator_batched,
+    model_evaluator,
+    search,
+    visit_policy,
+)
 from alphazero.model import Model
 from alphazero.testing import uniform_evaluator
 
@@ -87,6 +92,18 @@ def test_untrained_model_finds_one_move_win():
     state = _play_moves(0, 1, 0, 1, 0, 1)
     counts = search(state, model_evaluator(model), 200, rng=np.random.default_rng(0))
     assert counts.argmax() == 0
+
+
+def test_batched_model_evaluation_matches_single_evaluations():
+    model = Model(Connect4(), blocks=1, filters=8)
+    states = [_play_moves(), _play_moves(0, 1), _play_moves(3, 3, 2)]
+
+    batched = model_evaluator_batched(model)(states)
+
+    for state, (probabilities, value) in zip(states, batched):
+        single_probabilities, single_value = model_evaluator(model)(state)
+        assert np.allclose(probabilities, single_probabilities, atol=1e-6)
+        assert value == pytest.approx(single_value, abs=1e-6)  # pyright: ignore[reportUnknownMemberType]
 
 
 def test_model_evaluator_keeps_training_mode():
