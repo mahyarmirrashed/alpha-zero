@@ -23,10 +23,12 @@ def eval_command(
     opponent: str = "random",
     games: int = 100,
     simulations: int = 50,
+    opponent_simulations: int | None = None,
     seed: int = 0,
 ) -> None:
     """Plays a checkpoint against random, mcts or another checkpoint's path."""
     rng = np.random.default_rng(seed)
+    opponent_simulations = opponent_simulations or simulations
     game, model = evaluate.load_checkpoint(checkpoint)
     player = players.model_player(model, simulations, rng)
 
@@ -34,10 +36,12 @@ def eval_command(
         opponent_player = players.random_player(rng)
     elif opponent == "mcts":
         rollouts = players.rollout_evaluator(rng)
-        opponent_player = players.mcts_player(rollouts, simulations, rng)
+        opponent_player = players.mcts_player(rollouts, opponent_simulations, rng)
     else:
         _, opponent_model = evaluate.load_checkpoint(Path(opponent))
-        opponent_player = players.model_player(opponent_model, simulations, rng)
+        opponent_player = players.model_player(
+            opponent_model, opponent_simulations, rng
+        )
 
     wins, draws, losses = evaluate.play_match(
         game, player, opponent_player, games, rng=rng
