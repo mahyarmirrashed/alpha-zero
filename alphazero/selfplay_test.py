@@ -2,8 +2,10 @@ import numpy as np
 import numpy.typing as npt
 
 from alphazero.buffer import ReplayBuffer
+from alphazero.games.base import State
 from alphazero.games.connect4 import COLS, ROWS, Connect4
-from alphazero.selfplay import generate_game_examples
+from alphazero.mcts import Evaluation
+from alphazero.selfplay import generate_game_examples, generate_game_examples_batched
 from alphazero.testing import uniform_evaluator
 
 
@@ -91,6 +93,32 @@ def test_games_are_reproducible_with_a_seed():
         assert np.array_equal(a.observation, b.observation)
         assert np.array_equal(a.policy, b.policy)
         assert a.value == b.value
+
+
+def test_many_games_match_single_games_and_share_evaluator_calls():
+    batch_sizes: list[int] = []
+
+    def evaluate_batch(states: list[State]) -> list[Evaluation]:
+        batch_sizes.append(len(states))
+        return [uniform_evaluator(state) for state in states]
+
+    together = generate_game_examples_batched(
+        Connect4(),
+        evaluate_batch,
+        10,
+        [np.random.default_rng(seed) for seed in range(3)],
+    )
+
+    assert max(batch_sizes) == 3
+    for seed, examples in enumerate(together):
+        alone = generate_game_examples(
+            Connect4(), uniform_evaluator, 10, rng=np.random.default_rng(seed)
+        )
+        assert len(examples) == len(alone)
+        for a, b in zip(examples, alone):
+            assert np.array_equal(a.observation, b.observation)
+            assert np.array_equal(a.policy, b.policy)
+            assert a.value == b.value
 
 
 def test_a_batch_of_games_fills_the_buffer():

@@ -3,12 +3,19 @@ import numpy.typing as npt
 
 from alphazero.buffer import Example
 from alphazero.games.base import Game, State
-from alphazero.mcts import Evaluator, search, visit_policy
+from alphazero.mcts import (
+    BatchedEvaluator,
+    Evaluator,
+    Steps,
+    run_steps,
+    run_steps_batched,
+    search_steps,
+    visit_policy,
+)
 
 
-def generate_game_examples(
+def game_steps(
     game: Game,
-    evaluator: Evaluator,
     simulations: int,
     *,
     c_puct: float = 2.0,
@@ -17,17 +24,15 @@ def generate_game_examples(
     sampled_moves: int = 10,
     augment: bool = False,
     rng: np.random.Generator | None = None,
-) -> list[Example]:
-    """Plays one game. Early moves are sampled, later moves are the most visited."""
+) -> Steps[list[Example]]:
     rng = rng or np.random.default_rng()
 
     state = game.initial_state()
     positions: list[tuple[State, npt.NDArray[np.float64]]] = []
 
     while not state.is_terminal():
-        counts = search(
+        counts = yield from search_steps(
             state,
-            evaluator,
             simulations,
             c_puct=c_puct,
             noise_epsilon=noise_epsilon,
@@ -43,6 +48,61 @@ def generate_game_examples(
         state = state.play(action)
 
     return _examples(positions, state.outcome(), augment)
+
+
+def generate_game_examples(
+    game: Game,
+    evaluator: Evaluator,
+    simulations: int,
+    *,
+    c_puct: float = 2.0,
+    noise_epsilon: float = 0.25,
+    noise_alpha: float = 1.0,
+    sampled_moves: int = 10,
+    augment: bool = False,
+    rng: np.random.Generator | None = None,
+) -> list[Example]:
+    """Plays one game. Early moves are sampled, later moves are the most visited."""
+    steps = game_steps(
+        game,
+        simulations,
+        c_puct=c_puct,
+        noise_epsilon=noise_epsilon,
+        noise_alpha=noise_alpha,
+        sampled_moves=sampled_moves,
+        augment=augment,
+        rng=rng,
+    )
+    return run_steps(steps, evaluator)
+
+
+def generate_game_examples_batched(
+    game: Game,
+    evaluator: BatchedEvaluator,
+    simulations: int,
+    rngs: list[np.random.Generator],
+    *,
+    c_puct: float = 2.0,
+    noise_epsilon: float = 0.25,
+    noise_alpha: float = 1.0,
+    sampled_moves: int = 10,
+    augment: bool = False,
+) -> list[list[Example]]:
+    """Plays one game per generator, all together, so their evaluations are batched."""
+    all_steps = [
+        game_steps(
+            game,
+            simulations,
+            c_puct=c_puct,
+            noise_epsilon=noise_epsilon,
+            noise_alpha=noise_alpha,
+            sampled_moves=sampled_moves,
+            augment=augment,
+            rng=rng,
+        )
+        for rng in rngs
+    ]
+    return run_steps_batched(all_steps, evaluator)
 
 
 def _examples(
