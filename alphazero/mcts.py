@@ -1,5 +1,5 @@
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from typing import final
 
 import numpy as np
@@ -14,6 +14,8 @@ from alphazero.model import Model
 Evaluation = tuple[npt.NDArray[np.float32], float]
 Evaluator = Callable[[State], Evaluation]
 BatchedEvaluator = Callable[[list[State]], list[Evaluation]]
+# Yields each state to evaluate and receives its evaluation.
+type Steps[T] = Generator[State, Evaluation, T]
 
 
 @final
@@ -73,6 +75,40 @@ def model_evaluator_batched(model: Model) -> BatchedEvaluator:
     return evaluate
 
 
+def run_steps[T](steps: Steps[T], evaluator: Evaluator) -> T:
+    def evaluate_batch(states: list[State]) -> list[Evaluation]:
+        return [evaluator(state) for state in states]
+
+    return run_steps_batched([steps], evaluate_batch)[0]
+
+
+def run_steps_batched[T](
+    all_steps: list[Steps[T]], evaluator: BatchedEvaluator
+) -> list[T]:
+    """Advances all the steps together, with one evaluator call per round."""
+    results: dict[int, T] = {}
+    pending: dict[int, State] = {}
+
+    for index, steps in enumerate(all_steps):
+        try:
+            pending[index] = next(steps)
+        except StopIteration as stop:
+            results[index] = stop.value  # pyright: ignore[reportAny]
+
+    while pending:
+        indices = list(pending)
+        evaluations = evaluator([pending[index] for index in indices])
+
+        for index, evaluation in zip(indices, evaluations):
+            try:
+                pending[index] = all_steps[index].send(evaluation)
+            except StopIteration as stop:
+                results[index] = stop.value  # pyright: ignore[reportAny]
+                del pending[index]
+
+    return [results[index] for index in range(len(all_steps))]
+
+
 def search(
     root_state: State,
     evaluator: Evaluator,
@@ -84,11 +120,31 @@ def search(
     rng: np.random.Generator | None = None,
 ) -> npt.NDArray[np.float64]:
     """Returns the root visit count of each action."""
+    steps = search_steps(
+        root_state,
+        simulations,
+        c_puct=c_puct,
+        noise_epsilon=noise_epsilon,
+        noise_alpha=noise_alpha,
+        rng=rng,
+    )
+    return run_steps(steps, evaluator)
+
+
+def search_steps(
+    root_state: State,
+    simulations: int,
+    *,
+    c_puct: float = 2.0,
+    noise_epsilon: float = 0.25,
+    noise_alpha: float = 1.0,
+    rng: np.random.Generator | None = None,
+) -> Steps[npt.NDArray[np.float64]]:
     if root_state.is_terminal():
         raise ValueError("root state is terminal")
     rng = rng or np.random.default_rng()
 
-    root, _ = _expand(root_state, evaluator)
+    root, _ = yield from _expand(root_state)
     legal_actions = np.flatnonzero(root.legal_action_mask)
     if noise_epsilon > 0:
         noise = rng.dirichlet([noise_alpha] * len(legal_actions))
@@ -111,7 +167,7 @@ def search(
 
             child = nodes.get(state.key())
             if child is None:
-                child, value = _expand(state, evaluator)
+                child, value = yield from _expand(state)
                 nodes[state.key()] = child
                 break
 
@@ -139,8 +195,8 @@ def visit_policy(
     return weights / float(np.sum(weights))
 
 
-def _expand(state: State, evaluator: Evaluator) -> tuple[_Node, float]:
-    probabilities, value = evaluator(state)
+def _expand(state: State) -> Steps[tuple[_Node, float]]:
+    probabilities, value = yield state
     legal_action_mask = state.legal_action_mask()
 
     priors = probabilities.astype(np.float64)
