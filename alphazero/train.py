@@ -15,9 +15,9 @@ from alphazero import train_state
 from alphazero.buffer import Example, ReplayBuffer
 from alphazero.config import Config
 from alphazero.games.registry import GAMES
-from alphazero.mcts import model_evaluator
+from alphazero.mcts import model_evaluator_batched
 from alphazero.model import Model
-from alphazero.selfplay import generate_game_examples
+from alphazero.selfplay import draw_seeds, generate_game_examples_batched
 from alphazero.workers import WorkerPool
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
         run_dir = resume_dir
 
     model = Model(game, config.blocks, config.filters).to(config.device)
-    evaluator = model_evaluator(model)
+    evaluator = model_evaluator_batched(model)
     buffer = ReplayBuffer(config.buffer_size, rng)
     optimizer = torch.optim.SGD(
         model.parameters(),
@@ -59,23 +59,24 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
     with pool_context as pool:
         for iteration in range(first_iteration, config.iterations + 1):
             if pool is None:
-                for _ in range(config.games_per_iteration):
-                    examples = generate_game_examples(
-                        game,
-                        evaluator,
-                        config.simulations_per_move,
-                        c_puct=config.c_puct,
-                        noise_epsilon=config.noise_epsilon,
-                        noise_alpha=config.noise_alpha,
-                        sampled_moves=config.sampled_moves,
-                        augment=config.augment,
-                        rng=rng,
-                    )
-                    buffer.add(examples)
+                seeds = draw_seeds(rng, config.games_per_iteration)
+                games = generate_game_examples_batched(
+                    game,
+                    evaluator,
+                    config.simulations_per_move,
+                    [np.random.default_rng(seed) for seed in seeds],
+                    c_puct=config.c_puct,
+                    noise_epsilon=config.noise_epsilon,
+                    noise_alpha=config.noise_alpha,
+                    sampled_moves=config.sampled_moves,
+                    augment=config.augment,
+                )
             else:
                 pool.update_weights(model)
-                for examples in pool.play_games(config.games_per_iteration, rng):
-                    buffer.add(examples)
+                games = pool.play_games(config.games_per_iteration, rng)
+
+            for examples in games:
+                buffer.add(examples)
 
             if len(buffer) < config.batch_size:
                 logger.warning(

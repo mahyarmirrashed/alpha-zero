@@ -14,6 +14,10 @@ from alphazero.mcts import (
 )
 
 
+def draw_seeds(rng: np.random.Generator, count: int) -> list[int]:
+    return [int(rng.integers(1 << 32)) for _ in range(count)]
+
+
 def game_steps(
     game: Game,
     simulations: int,
