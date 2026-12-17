@@ -14,6 +14,8 @@ class Config:
     # Network
     blocks: int = 4
     filters: int = 64
+    policy_filters: int = 2
+    value_filters: int = 1
 
     # Loop
     iterations: int = 20

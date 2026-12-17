@@ -27,7 +27,14 @@ class ResidualBlock(nn.Module):
 class Model(nn.Module):
     """Based on https://ai6034.mit.edu/wiki/images/Nature24270_AlphaGoZero.pdf"""
 
-    def __init__(self, game: Game, blocks: int = 4, filters: int = 64):
+    def __init__(
+        self,
+        game: Game,
+        blocks: int = 4,
+        filters: int = 64,
+        policy_filters: int = 2,
+        value_filters: int = 1,
+    ):
         super().__init__()  # pyright: ignore[reportUnknownMemberType]
         channels, height, width = game.observation_shape
 
@@ -43,19 +50,19 @@ class Model(nn.Module):
         )
         # The policy head scores each action.
         self.policy_head: nn.Sequential = nn.Sequential(
-            nn.Conv2d(filters, 2, 1, bias=False),
-            nn.BatchNorm2d(2),
+            nn.Conv2d(filters, policy_filters, 1, bias=False),
+            nn.BatchNorm2d(policy_filters),
             nn.ReLU(),
             nn.Flatten(),
-            nn.Linear(2 * height * width, game.num_actions),
+            nn.Linear(policy_filters * height * width, game.num_actions),
         )
         # The value head estimates the outcome, as a single number.
         self.value_head: nn.Sequential = nn.Sequential(
-            nn.Conv2d(filters, 1, 1, bias=False),
-            nn.BatchNorm2d(1),
+            nn.Conv2d(filters, value_filters, 1, bias=False),
+            nn.BatchNorm2d(value_filters),
             nn.ReLU(),
             nn.Flatten(),
-            nn.Linear(height * width, 256),
+            nn.Linear(value_filters * height * width, 256),
             nn.ReLU(),
             nn.Linear(256, 1),
             nn.Tanh(),

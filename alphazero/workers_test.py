@@ -10,7 +10,13 @@ from alphazero.workers import WorkerPool
 
 def test_games_repeat_for_a_seed_and_follow_updated_weights():
     config = Config(blocks=1, filters=8, simulations_per_move=8, workers=2)
-    model = Model(GAMES[config.game](), config.blocks, config.filters)
+    model = Model(
+        GAMES[config.game](),
+        config.blocks,
+        config.filters,
+        config.policy_filters,
+        config.value_filters,
+    )
 
     with WorkerPool(config, model) as pool:
 

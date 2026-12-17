@@ -38,7 +38,13 @@ def run(config: Config, resume_dir: Path | None = None) -> Path:
     else:
         run_dir = resume_dir
 
-    model = Model(game, config.blocks, config.filters).to(config.device)
+    model = Model(
+        game,
+        config.blocks,
+        config.filters,
+        config.policy_filters,
+        config.value_filters,
+    ).to(config.device)
     evaluator = model_evaluator_batched(model)
     buffer = ReplayBuffer(config.buffer_size, rng)
     optimizer = torch.optim.SGD(

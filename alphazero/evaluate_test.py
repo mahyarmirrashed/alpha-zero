@@ -18,7 +18,13 @@ from alphazero.players import Player
 def test_load_checkpoint(tmp_path: Path):
     config = Config(blocks=1, filters=8)
     _ = (tmp_path / "config.json").write_text(json.dumps(asdict(config)))
-    model = Model(Connect4(), config.blocks, config.filters)
+    model = Model(
+        Connect4(),
+        config.blocks,
+        config.filters,
+        config.policy_filters,
+        config.value_filters,
+    )
     torch.save(model.state_dict(), tmp_path / "checkpoint-1.pt")
 
     _, loaded = load_checkpoint(tmp_path / "checkpoint-1.pt")

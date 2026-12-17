@@ -15,7 +15,13 @@ def load_checkpoint(checkpoint: Path) -> tuple[Game, Model]:
     config = Config.load(checkpoint.parent / "config.json")
     game = GAMES[config.game]()
 
-    model = Model(game, config.blocks, config.filters)
+    model = Model(
+        game,
+        config.blocks,
+        config.filters,
+        config.policy_filters,
+        config.value_filters,
+    )
     weights: dict[str, torch.Tensor] = torch.load(  # pyright: ignore[reportAny]
         checkpoint, map_location="cpu", weights_only=True
     )

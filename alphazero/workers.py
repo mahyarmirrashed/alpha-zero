@@ -88,7 +88,17 @@ def _initialize_worker(
 
     device = devices.get()
     game = GAMES[config.game]()
-    model = Model(game, config.blocks, config.filters).to(device).eval()
+    model = (
+        Model(
+            game,
+            config.blocks,
+            config.filters,
+            config.policy_filters,
+            config.value_filters,
+        )
+        .to(device)
+        .eval()
+    )
 
     _worker = _Worker(
         config, game, model, model_evaluator_batched(model), shared_weights
