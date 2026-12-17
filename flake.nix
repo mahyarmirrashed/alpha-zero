@@ -29,7 +29,10 @@
             torch
             typer
           ];
-        pythonEnv = pkgs.python312.withPackages pythonPackages;
+        # The solver scores checkpoints on the CPU, so only the default shell has it.
+        pythonEnv = pkgs.python312.withPackages (
+          ps: pythonPackages ps ++ [ (ps.callPackage ./packages/bitbully.nix { }) ]
+        );
 
         # Flox caches CUDA builds only for its own nixpkgs branches, at cache.flox.dev.
         cudaPkgs = import nixpkgs-cuda {
